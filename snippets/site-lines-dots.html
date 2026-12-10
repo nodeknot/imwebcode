@@ -1,0 +1,152 @@
+<script>
+/* ===== 사이트 전체 선(실선·점선) → 점 디자인 ===== */
+(function(){
+var nkMobileSeam=matchMedia('(max-width:991px)');var SIZE=nkMobileSeam.matches?1.35:3.7;     /* 점 굵기(px). 더 굵게 하려면 5~6 */
+var COLOR = '';    /* 비워두면 원래 선 색 그대로. 한 색으로 통일하려면 '#2c3133' */
+var GAP = [4.6,4.3,5.0,4.5,4.8,4.5,5.0,4.6,5.0,5.7]; /* 점 사이 간격 (합계 48 유지) */
+var MAXW  = 3;     /* 이 두께(px)를 넘는 선은 그대로 둠 */
+var SKIP  = 'input[type=checkbox],input[type=radio],input[type=range],input[type=color],input[type=file],select,iframe,video,canvas,svg,svg *,.nk-tip,button[data-guide],#nk-quote button[data-book],#nk-process footer>button,#nk-quote dialog>button,#nk-quote .guide-frame,#nk-quote .nk-sheets>button,#nk-quote .nk-track img,#nk-patch,#nk-patch th,#nk-patch td,#nk-patch>button';
+/* 색을 고정할 곳 [선택자, 색] */
+var FIX = [
+  ['#s2026101872cfb489de24c', '#6C6F71'],   /* 상단 메뉴 아래 선 */
+   ['.privacy .form-control',  '#6C6F71'],   /* 개인정보 수집 및 이용 동의 박스 */
+    ['#nk-item .item-lines',    '#737b7e'],   /* 합계 아래 선 (TOTAL 선과 같은 색) */
+     ['#nk-spec input, #nk-spec label, #nk-spec p, #nk-spec textarea, #nk-spec ._form_file_list, #nk-spec .btn, #nk-spec .nk-file-add', '#6C6F71'],   /* 커스텀오더 오른쪽 박스 전부 #6C6F71 */
+    ['table[aria-label="노드낫 브랜드 소개"] hr', '#6C6F71'],  /* 메인 소개 구분선 */
+    ['#nk-notice details[open]>summary, #nk-faq details[open]>summary', 'rgba(0,0,0,0)'],   /* 열린 칸은 질문-답변 사이 선 없이 한 칸으로 */
+  ['#nk-notice summary, #nk-notice details, #nk-faq summary, #nk-faq details', '#777f80'],   /* 공지사항·FAQ 가로선 = 세로선 색 */
+    ['.nk-edit-catalog div:has(> a[class*="nk-edit-product-"])', '#737b7e'],   /* 커스텀 오더 첫 화면 가운데 세로선 */
+    ['[class*="nk-edit-product-"] img', '#737b7e'],   /* 커스텀 오더 첫 화면 상품 박스 */
+  ['#nk-process .tiles a, #nk-process .image-slot, a[href*="portfolio-work-"], img.nk-photo, .nk-images img, [class*="nk-edit-product-"] img', '#737b7e']   /* X박스 테두리 */
+];
+function stitchTile(color){   /* 점 무늬를 SVG(벡터)로 그림: 어떤 두께·화면 배율에서도 또렷하게 */
+  var n=0, s='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60" fill="'+color+'">';
+  function dot(x,y){
+    var r=2.75+((n*7)%5)*0.1,rx=r*(n%2?1.06:.96),ry=r*(n%3?0.9:1.02),a=(n*37)%60-30;n++;
+    s+='<ellipse cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" rx="'+rx.toFixed(2)+'" ry="'+ry.toFixed(2)+'" transform="rotate('+a+' '+x.toFixed(2)+' '+y.toFixed(2)+')"/>';
+  }
+  var p=8.4,xs=[p];for(var i=0;i<GAP.length-1;i++){p+=GAP[i];xs.push(p);}
+  xs.forEach(function(x){dot(x,3);dot(60-x,57);dot(3,60-x);dot(57,x);});
+  dot(3,3);dot(57,3);dot(3,57);dot(57,57);
+  return 'url("data:image/svg+xml,'+encodeURIComponent(s+'</svg>')+'")';
+}
+var rootStyle=document.documentElement.style;
+rootStyle.setProperty('--nk-form-tip-stitch',stitchTile('#2d3133'));
+rootStyle.setProperty('--nk-form-check-stitch',stitchTile('#737b7e'));
+function rgb(c){ var m=c.match(/[\d.]+/g)||[]; return m.map(Number); }
+function visible(c){
+  var m=rgb(c); if(m.length<3) return true;
+  if(m.length>3 && m[3]<0.35) return false;
+  return !(m[0]>225 && m[1]>225 && m[2]>225); /* 거의 흰색인 선은 제외 */
+}
+function lum(c){ var m=rgb(c); return m.length<3 ? 0 : m[0]+m[1]+m[2]; }
+function fixed(e){ for(var i=0;i<FIX.length;i++){ try{ if(e.matches(FIX[i][0])) return FIX[i][1]; }catch(x){} } return ''; }
+var cache={}, SIDES=['top','right','bottom','left'];
+
+function apply(e){
+  var list=e.dataset.nkSides.split(' '), drop=(e.dataset.nkDrop||'').split(' '), c=e.dataset.nkColor;
+  if(!visible(c)){ e.style.setProperty('border-image-source','none','important'); return; }
+  cache[c]=cache[c] || stitchTile(c);
+  var w=SIDES.map(function(k){ return (list.indexOf(k)>-1 && drop.indexOf(k)<0) ? SIZE+'px' : '0'; });
+  list.forEach(function(k){
+    e.style.setProperty('border-'+k+'-width', drop.indexOf(k)<0 ? SIZE+'px' : '0', 'important');
+  });
+  /* 왼쪽 선만 있는 요소는 옆 칸의 오른쪽 선과 위치를 맞춤 */
+  var o = (list.join(' ')==='left') ? (SIZE - (+e.dataset.nkW||1))+'px' : '0';
+  e.style.setProperty('border-image-source', cache[c], 'important');
+  e.style.setProperty('border-image-slice', '10%', 'important');
+  e.style.setProperty('border-image-width', w.join(' '), 'important');
+  e.style.setProperty('border-image-repeat', 'round', 'important');
+  e.style.setProperty('border-image-outset', '0 0 0 '+o, 'important');
+  e.__nkStitch=1;
+}
+function paint(e){
+  if(e.matches(':is(#nk-notice,#nk-faq) > .nk-head > span:first-child')){
+    if(e.dataset.nkSides){
+      delete e.dataset.nkSides; delete e.dataset.nkDrop; delete e.dataset.nkColor;
+      e.style.setProperty('border-image','none','important');
+      e.style.setProperty('border-right-width','0','important');
+    }
+    return;
+  }
+  if(e.matches(SKIP)) return;
+  var cs=getComputedStyle(e), sides=e.dataset.nkSides;
+  if(!sides){
+    if(e.tagName==='TABLE' && cs.borderCollapse==='collapse'){   /* 표는 겹침 테두리 모드에서 점 디자인이 안 나와서 분리 모드로 */
+      e.style.setProperty('border-collapse','separate','important');
+      e.style.setProperty('border-spacing','0','important');
+      cs=getComputedStyle(e);
+    }
+    var r=cs.borderTopLeftRadius;
+    if(r.indexOf('%')>-1 || parseFloat(r)>4) return;     /* 둥근 요소(컬러칩 등)는 제외 */
+    var on=[], ow=1;
+    SIDES.forEach(function(k){
+      var st=cs.getPropertyValue('border-'+k+'-style'), w=parseFloat(cs.getPropertyValue('border-'+k+'-width'));
+      if(st!=='none' && st!=='hidden' && w>0 && w<=MAXW && visible(cs.getPropertyValue('border-'+k+'-color'))){ on.push(k); ow=w; }
+    });
+    if(!on.length) return;
+    sides=on.join(' '); e.dataset.nkSides=sides; e.dataset.nkW=ow;
+  }
+  var list=sides.split(' ');
+  var c = fixed(e) || COLOR || cs.getPropertyValue('border-'+list[0]+'-color');
+  if(visible(c)){var m=c.charAt(0)==='#' && /^#[0-9a-f]{6}$/i.test(c)?[1,3,5].map(function(i){return parseInt(c.slice(i,i+2),16)}):rgb(c);if(m.length>=3 && Math.max.apply(null,m.slice(0,3))-Math.min.apply(null,m.slice(0,3))<=28)c='#2c3133';}
+  if(e.dataset.nkColor===c){
+    // Native form nodes may arrive with inline stitches copied from their staging container.
+    if(visible(c) && !e.__nkStitch && e.style.borderImageSource)apply(e);
+    return;
+  }
+  e.dataset.nkColor=c;
+  apply(e);
+}
+/* 붙어 있는 두 선(위아래로 겹친 선)은 진한 쪽 하나만 남김 */
+function shown(e){   /* 화면에 실제로 보이는지 (닫힌 아코디언 안쪽 등 제외) */
+  if(!e.getClientRects().length) return false;
+  if(e.checkVisibility) return e.checkVisibility({visibilityProperty:true, contentVisibilityAuto:true});
+  var d=e.closest('details:not([open])'); return !(d && !e.closest('summary'));
+}
+function near(a,b){ var p=a; for(var i=0;i<4&&p;i++,p=p.parentElement){ if(p.contains(b)) return true; } return false; }
+function dedupe(){
+  /* 매번 새로 계산: 지웠던 선을 되살린 뒤 다시 판단 */
+  document.querySelectorAll('[data-nk-drop]').forEach(function(e){ delete e.dataset.nkDrop; apply(e); });
+  var E=[];
+  document.querySelectorAll('[data-nk-sides]').forEach(function(e){
+    if(!shown(e) || !visible(e.dataset.nkColor||'') || e.closest('[popover]')) return;
+    var r=e.getBoundingClientRect(), drop=(e.dataset.nkDrop||'').split(' ');
+    e.dataset.nkSides.split(' ').forEach(function(k){
+      if(drop.indexOf(k)>-1) return;
+      var h=(k==='top'||k==='bottom');
+      var a = k==='top'?r.top : k==='bottom'?r.bottom-SIZE : k==='left'?r.left : r.right-SIZE;
+      E.push({e:e,k:k,h:h,a:a,s:h?r.left:r.top,t:h?r.right:r.bottom,l:lum(e.dataset.nkColor)});
+    });
+  });
+  for(var i=0;i<E.length;i++) for(var j=i+1;j<E.length;j++){
+    var A=E[i], B=E[j];
+    if(A.dead||B.dead||A.h!==B.h||A.e===B.e&&A.k===B.k) continue;
+    if(Math.abs(A.a-B.a) > SIZE+1) continue;
+    var ov=Math.min(A.t,B.t)-Math.max(A.s,B.s), mn=Math.min(A.t-A.s,B.t-B.s);
+    if(mn<=0 || ov < mn*0.6) continue;
+    if(!near(A.e,B.e) && !near(B.e,A.e)) continue;
+    var L = (A.l<=B.l) ? B : A;            /* 더 연한 선을 지움 */
+    L.dead=true;
+    L.e.dataset.nkDrop=((L.e.dataset.nkDrop||'')+' '+L.k).trim();
+    apply(L.e);
+  }
+}
+function run(){ document.querySelectorAll('body *').forEach(paint); dedupe(); }
+nkMobileSeam.addEventListener('change',function(){SIZE=nkMobileSeam.matches?1.35:3.7;document.querySelectorAll('[data-nk-sides]').forEach(apply);dedupe();});
+function soon(){ clearTimeout(window.__nkb); window.__nkb=setTimeout(run,120); }
+if(document.readyState!=='loading') run(); else document.addEventListener('DOMContentLoaded', run);
+window.addEventListener('load', run);
+/* 선택·클릭·마우스오버로 선 색이 바뀌면 다시 칠하기 */
+['click','change','input','hashchange','toggle'].forEach(function(t){ window.addEventListener(t, soon, true); });
+['mouseover','mouseout','focusin','focusout'].forEach(function(t){
+  document.addEventListener(t, function(ev){
+    var e=ev.target, i=0;
+    setTimeout(function(){ while(e && e.nodeType===1 && i<4){ if(e.dataset.nkSides) paint(e); e=e.parentElement; i++; } },0);
+  }, true);
+});
+/* 페이지 코드가 늦게 그리는 선(클래스 변경 등)도 잡기 */
+new MutationObserver(function(ms){ var nw=0; ms.forEach(function(m){ m.addedNodes.forEach(function(n){ if(n.nodeType===1 && n.isConnected){ nw=1; paint(n); n.querySelectorAll('*').forEach(paint); } }); }); if(nw) dedupe(); soon(); }).observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
+[500,1500,3000].forEach(function(t){ setTimeout(run,t); });
+})();
+</script>

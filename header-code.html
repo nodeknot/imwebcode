@@ -444,17 +444,16 @@ var FIX = [
     ['[class*="nk-edit-product-"] img', '#737b7e'],   /* 커스텀 오더 첫 화면 상품 박스 */
   ['#nk-process .tiles a, #nk-process .image-slot, a[href*="portfolio-work-"], img.nk-photo, .nk-images img, [class*="nk-edit-product-"] img', '#737b7e']   /* X박스 테두리 */
 ];
-function stitchTile(color){
-  var tile=document.createElement('canvas');tile.width=tile.height=240;
-  var ctx=tile.getContext('2d'),n=0;ctx.scale(4,4);ctx.fillStyle=color;
+function stitchTile(color){   /* 점 무늬를 SVG(벡터)로 그림: 어떤 두께·화면 배율에서도 또렷하게 */
+  var n=0, s='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60" fill="'+color+'">';
   function dot(x,y){
     var r=2.75+((n*7)%5)*0.1,rx=r*(n%2?1.06:.96),ry=r*(n%3?0.9:1.02),a=(n*37)%60-30;n++;
-    ctx.beginPath();ctx.ellipse(x,y,rx,ry,a*Math.PI/180,0,Math.PI*2);ctx.fill();
+    s+='<ellipse cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" rx="'+rx.toFixed(2)+'" ry="'+ry.toFixed(2)+'" transform="rotate('+a+' '+x.toFixed(2)+' '+y.toFixed(2)+')"/>';
   }
   var p=8.4,xs=[p];for(var i=0;i<GAP.length-1;i++){p+=GAP[i];xs.push(p);}
   xs.forEach(function(x){dot(x,3);dot(60-x,57);dot(3,60-x);dot(57,x);});
   dot(3,3);dot(57,3);dot(3,57);dot(57,57);
-  return 'url("'+tile.toDataURL('image/png')+'")';
+  return 'url("data:image/svg+xml,'+encodeURIComponent(s+'</svg>')+'")';
 }
 var rootStyle=document.documentElement.style;
 rootStyle.setProperty('--nk-form-tip-stitch',stitchTile('#2d3133'));
@@ -484,6 +483,7 @@ function apply(e){
   e.style.setProperty('border-image-width', w.join(' '), 'important');
   e.style.setProperty('border-image-repeat', 'round', 'important');
   e.style.setProperty('border-image-outset', '0 0 0 '+o, 'important');
+  e.__nkStitch=1;
 }
 function paint(e){
   if(e.matches(':is(#nk-notice,#nk-faq) > .nk-head > span:first-child')){
@@ -517,7 +517,7 @@ function paint(e){
   if(visible(c)){var m=c.charAt(0)==='#' && /^#[0-9a-f]{6}$/i.test(c)?[1,3,5].map(function(i){return parseInt(c.slice(i,i+2),16)}):rgb(c);if(m.length>=3 && Math.max.apply(null,m.slice(0,3))-Math.min.apply(null,m.slice(0,3))<=28)c='#2c3133';}
   if(e.dataset.nkColor===c){
     // Native form nodes may arrive with inline stitches copied from their staging container.
-    if(visible(c) && e.style.borderImageSource.indexOf('data:image/svg+xml')!==-1)apply(e);
+    if(visible(c) && !e.__nkStitch && e.style.borderImageSource)apply(e);
     return;
   }
   e.dataset.nkColor=c;
